@@ -131,7 +131,7 @@ def _args(op):
 
 _GRANT = {"fn": lambda n: True}
 _APP = FastMCP("t")
-G.register(_APP, FACTORY, check_grant=lambda n: _GRANT["fn"](n))
+G.register(_APP, FACTORY, check_grant=lambda n: _GRANT["fn"](n), served=("read", "restricted_read", "write", "high_risk"))
 
 
 def _app(grant=lambda n: True):
@@ -275,7 +275,7 @@ async def test_network_error_returns_envelope(monkeypatch, exc_cls):
         data = json.loads(_text(await app.call_tool(op["name"], _args(op))))
         assert data["error"]["code"] == "upstream_error"
         assert data["error"]["retryable"] is (not write)
-    assert seen  # entry may contain only reads or only writes
+    assert seen == {op["cls"] in ("write", "high_risk") for op in OPS}  # reporting has reads only
 
 
 @pytest.mark.asyncio

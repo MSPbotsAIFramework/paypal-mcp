@@ -28,6 +28,30 @@ def _creds(monkeypatch):
         v.reset(t)
 
 
+@pytest.fixture(autouse=True)
+def _gate_open(monkeypatch):
+    """The in-process client has no HTTP request, so the explicit-tools header cannot be sent: open the gate here.
+    The real gate (header present / absent) is covered over HTTP in test_explicit.py."""
+    for m in ("app", *_GENERATED_MODULES):
+        mod = importlib.import_module("app.explicit" if m == "app" else f"app.{m}.explicit")
+        monkeypatch.setattr(mod, "opened", lambda _name=None: True)
+
+
+def _all_classes(check_grant):
+    """A server with every generated class registered: only plain reads are served in production (SERVED),
+    the write / high_risk / restricted_read code stays covered here."""
+    from fastmcp import FastMCP
+
+    from app.paypal_client import GeneratedClient
+
+    mcp = FastMCP(name="t")
+    for mod in _GENERATED_MODULES:
+        importlib.import_module(f"app.{mod}.generated").register(
+            mcp, GeneratedClient, check_grant=check_grant, served=("read", "restricted_read", "write", "high_risk")
+        )
+    return mcp
+
+
 def _router():
     r = respx.mock(assert_all_called=False)
     r.post(f"{BASE}/v1/oauth2/token").mock(return_value=httpx.Response(200, json={"access_token": "tok-1", "token_type": "Bearer"}))
@@ -49,7 +73,10 @@ async def test_default_registers_no_generated_tool_and_grant_registers_all():
     base = set(await _names(build_mcp()))
     granted = await _names(build_mcp(check_grant=lambda n: True))
     gen = [t for n, t in granted.items() if n not in base]
-    expected = sum(len(importlib.import_module(f"app.{m}.generated_ops").OPS) for m in _GENERATED_MODULES)
+    # only plain reads are registered (generated.SERVED); writes, high-risk and restricted reads stay out
+    expected = sum(
+        1 for m in _GENERATED_MODULES for op in importlib.import_module(f"app.{m}.generated_ops").OPS if op["cls"] == "read"
+    )
     assert len(gen) == expected > 0
     assert all((t.meta or {}).get("requiresExplicitGrant") is True for t in gen)
 
@@ -75,7 +102,7 @@ async def test_write_needs_confirm_sends_request_id_and_is_not_replayed_after_5x
     args = {"body": {"plan_id": "P-1"}, "pay_pal_request_id": "rid-1"}
     with _router() as r:
         route = r.post(f"{BASE}/v1/billing/subscriptions").mock(return_value=httpx.Response(503, json={"message": "x"}))
-        mcp = build_mcp(check_grant=lambda n: True)
+        mcp = _all_classes(lambda n: True)
         assert (await _call(mcp, "paypal_subscriptions_create", args))["error"]["code"] == "invalid_argument"
         assert route.call_count == 0
         out = await _call(mcp, "paypal_subscriptions_create", {**args, "confirm": True})
@@ -90,7 +117,7 @@ async def test_write_retried_on_429_read_retried_on_5xx():
         w = r.post(f"{BASE}/v1/billing/subscriptions/I-1/cancel").mock(
             side_effect=[httpx.Response(429, headers={"Retry-After": "0"}, json={}), httpx.Response(204)])
         g = r.get(f"{BASE}/v1/billing/plans/P-1").mock(side_effect=[httpx.Response(502, json={}), httpx.Response(200, json={"id": "P-1"})])
-        mcp = build_mcp(check_grant=lambda n: True)
+        mcp = _all_classes(lambda n: True)
         await _call(mcp, "paypal_subscriptions_cancel", {"id": "I-1", "body": {"reason": "r"}, "confirm": True})
         await _call(mcp, "paypal_plans_get", {"id": "P-1"})
         assert w.call_count == 2 and g.call_count == 2
