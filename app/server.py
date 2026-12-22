@@ -47,7 +47,7 @@ def client_factory() -> PaypalClient:
     return PaypalClient(client_id, client_secret, environment)
 
 
-_GENERATED_MODULES = ("gen_subscriptions",)
+_GENERATED_MODULES = ("gen_subscriptions", "gen_vault")
 
 
 def build_mcp(check_grant=None) -> FastMCP:
