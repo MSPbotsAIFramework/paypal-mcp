@@ -183,3 +183,74 @@ def _retry_delay(resp: httpx.Response, attempt: int) -> float:
         except ValueError:
             pass
     return min(2**attempt, 5)
+
+
+class PaypalHTTPError(Exception):
+    """Non-2xx (or token/credential failure) as seen by the spec-generated tools; the tools map ``status_code`` to the error envelope."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+_CODE_STATUS = {"unauthorized": 401, "not_configured": 401, "invalid_argument": 400, "not_found": 404, "rate_limited": 429}
+
+
+class GeneratedClient:
+    """Adapter for the spec-generated tools (gen_*/generated.py).
+
+    Credentials come from the request context only; a fresh PaypalClient (and a freshly minted token, never cached)
+    is used per call. Returns only the response body. Reads are retried on 429/5xx; writes are never replayed after
+    a 5xx or a network error (the change may already be applied) and are retried only on 429. Extra spec headers
+    (Prefer, PayPal-Request-Id, ...) are passed through unchanged.
+    """
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: Any = None,
+        headers: dict[str, str] | None = None,
+        **_unused: Any,
+    ) -> Any:
+        from app.context import current_credentials
+
+        if _unused or not path.startswith("/"):
+            raise PaypalHTTPError(400, "Unsupported request shape")
+        try:
+            client_id, client_secret, environment = current_credentials()
+        except RuntimeError as exc:
+            raise PaypalHTTPError(401, str(exc)) from None
+        is_read = method.upper() == "GET"
+        retryable = _RETRYABLE_STATUSES if is_read else {429}
+        async with PaypalClient(client_id, client_secret, environment) as pc:
+            try:
+                token = await pc._mint_token()
+            except PaypalMcpError as exc:
+                raise PaypalHTTPError(_CODE_STATUS.get(exc.code, 502), exc.message) from None
+            hdrs = {**(headers or {}), "Authorization": f"Bearer {token}"}
+            deadline = time.monotonic() + 120
+            attempt = 0
+            while True:
+                try:
+                    resp = await pc._http.request(method, path, headers=hdrs, json=json_body, params=params or None)
+                except httpx.TimeoutException as exc:
+                    if is_read and attempt < settings.max_retries and time.monotonic() < deadline:
+                        attempt += 1
+                        await asyncio.sleep(min(2**attempt, 5))
+                        continue
+                    raise PaypalHTTPError(504, f"Timed out calling PayPal: {exc}") from None
+                if resp.status_code < 300:
+                    if resp.status_code == 204 or not resp.content:
+                        return None
+                    try:
+                        return resp.json()
+                    except ValueError:
+                        return {"text": resp.text[:2000]}
+                if resp.status_code in retryable and attempt < settings.max_retries and time.monotonic() < deadline:
+                    attempt += 1
+                    await asyncio.sleep(_retry_delay(resp, attempt))
+                    continue
+                raise PaypalHTTPError(resp.status_code, _error_message(resp))

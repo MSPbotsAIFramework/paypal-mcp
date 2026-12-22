@@ -1,0 +1,96 @@
+"""Wiring tests for the spec-generated tools on the real server object: default-off, grant gating,
+bearer token minted per call, extra spec headers, write retry rules."""
+
+from __future__ import annotations
+
+import importlib
+import json
+
+import httpx
+import pytest
+import respx
+from fastmcp import Client
+
+from app.context import paypal_client_id, paypal_client_secret, paypal_environment
+from app.server import _GENERATED_MODULES, build_mcp
+
+BASE = "https://api-m.sandbox.paypal.com"
+
+
+@pytest.fixture(autouse=True)
+def _creds(monkeypatch):
+    toks = [paypal_client_id.set("id"), paypal_client_secret.set("sec"), paypal_environment.set("sandbox")]
+    async def _no_sleep(*_a, **_k):
+        return None
+    monkeypatch.setattr("app.paypal_client.asyncio.sleep", _no_sleep)
+    yield
+    for v, t in zip((paypal_client_id, paypal_client_secret, paypal_environment), toks):
+        v.reset(t)
+
+
+def _router():
+    r = respx.mock(assert_all_called=False)
+    r.post(f"{BASE}/v1/oauth2/token").mock(return_value=httpx.Response(200, json={"access_token": "tok-1", "token_type": "Bearer"}))
+    return r
+
+
+async def _call(mcp, name, args):
+    async with Client(mcp) as c:
+        res = await c.call_tool(name, args, raise_on_error=False)
+    return json.loads(res.content[0].text)
+
+
+async def _names(mcp):
+    async with Client(mcp) as c:
+        return {t.name: t for t in await c.list_tools()}
+
+
+async def test_default_registers_no_generated_tool_and_grant_registers_all():
+    base = set(await _names(build_mcp()))
+    granted = await _names(build_mcp(check_grant=lambda n: True))
+    gen = [t for n, t in granted.items() if n not in base]
+    expected = sum(len(importlib.import_module(f"app.{m}.generated_ops").OPS) for m in _GENERATED_MODULES)
+    assert len(gen) == expected > 0
+    assert all((t.meta or {}).get("requiresExplicitGrant") is True for t in gen)
+
+
+async def test_denied_grant_does_not_call_vendor():
+    with _router() as r:
+        out = await _call(build_mcp(check_grant=lambda n: n != "paypal_plans_get"), "paypal_plans_get", {"id": "P-1"})
+        assert r.calls.call_count == 0
+    assert out["error"]["code"] == "unauthorized"
+
+
+async def test_read_mints_token_and_sends_bearer_and_query():
+    with _router() as r:
+        route = r.get(f"{BASE}/v1/billing/plans").mock(return_value=httpx.Response(200, json={"plans": [{"id": "P-1", "x": None}]}))
+        out = await _call(build_mcp(check_grant=lambda n: True), "paypal_plans_list", {"product_id": "PROD-1", "page_size": 5})
+        req = route.calls.last.request
+    assert req.headers["authorization"] == "Bearer tok-1"
+    assert req.url.params["product_id"] == "PROD-1" and req.url.params["page_size"] == "5"
+    assert out == {"plans": [{"id": "P-1"}]}
+
+
+async def test_write_needs_confirm_sends_request_id_and_is_not_replayed_after_5xx():
+    args = {"body": {"plan_id": "P-1"}, "pay_pal_request_id": "rid-1"}
+    with _router() as r:
+        route = r.post(f"{BASE}/v1/billing/subscriptions").mock(return_value=httpx.Response(503, json={"message": "x"}))
+        mcp = build_mcp(check_grant=lambda n: True)
+        assert (await _call(mcp, "paypal_subscriptions_create", args))["error"]["code"] == "invalid_argument"
+        assert route.call_count == 0
+        out = await _call(mcp, "paypal_subscriptions_create", {**args, "confirm": True})
+        assert route.call_count == 1
+        req = route.calls.last.request
+    assert out["error"]["code"] == "upstream_error" and out["error"]["retryable"] is False
+    assert req.headers["paypal-request-id"] == "rid-1" and json.loads(req.content) == {"plan_id": "P-1"}
+
+
+async def test_write_retried_on_429_read_retried_on_5xx():
+    with _router() as r:
+        w = r.post(f"{BASE}/v1/billing/subscriptions/I-1/cancel").mock(
+            side_effect=[httpx.Response(429, headers={"Retry-After": "0"}, json={}), httpx.Response(204)])
+        g = r.get(f"{BASE}/v1/billing/plans/P-1").mock(side_effect=[httpx.Response(502, json={}), httpx.Response(200, json={"id": "P-1"})])
+        mcp = build_mcp(check_grant=lambda n: True)
+        await _call(mcp, "paypal_subscriptions_cancel", {"id": "I-1", "body": {"reason": "r"}, "confirm": True})
+        await _call(mcp, "paypal_plans_get", {"id": "P-1"})
+        assert w.call_count == 2 and g.call_count == 2

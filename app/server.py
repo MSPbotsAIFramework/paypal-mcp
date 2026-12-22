@@ -4,6 +4,8 @@ probe, and the tool modules into one Streamable HTTP ASGI app.
 
 from __future__ import annotations
 
+import importlib
+
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -13,7 +15,7 @@ from fastmcp import FastMCP
 from app.context import current_credentials
 from app.errors import PaypalMcpError
 from app.middleware import CredentialMiddleware
-from app.paypal_client import PaypalClient
+from app.paypal_client import GeneratedClient, PaypalClient
 from app.tools import invoicing, orders, payments
 
 INSTRUCTIONS = """\
@@ -45,7 +47,10 @@ def client_factory() -> PaypalClient:
     return PaypalClient(client_id, client_secret, environment)
 
 
-def build_mcp() -> FastMCP:
+_GENERATED_MODULES = ("gen_subscriptions",)
+
+
+def build_mcp(check_grant=None) -> FastMCP:
     # stateless_http is set on http_app() below, not here: this fastmcp
     # version (2.14.7) deprecated passing it to the FastMCP constructor in
     # favor of setting it per-transport.
@@ -55,6 +60,11 @@ def build_mcp() -> FastMCP:
     payments.register(mcp, client_factory)
     invoicing.register(mcp, client_factory)
 
+    # Spec-generated tools: every one needs an explicit grant (_meta.requiresExplicitGrant) and none is
+    # registered unless the platform supplies check_grant.
+    for mod in _GENERATED_MODULES:
+        importlib.import_module(f"app.{mod}.generated").register(mcp, GeneratedClient, check_grant=check_grant)
+
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_request: Request) -> JSONResponse:
         # Pure local probe -- never calls PayPal (SOP S1.1).
@@ -63,7 +73,7 @@ def build_mcp() -> FastMCP:
     return mcp
 
 
-def create_app():
+def create_app(check_grant=None):
     """Build the ASGI app: Streamable HTTP `/mcp` + `GET /health`.
 
     The credential middleware only gates `/mcp` (see app/middleware.py), so
@@ -71,7 +81,7 @@ def create_app():
     is set at both the server and the http_app level so no MCP session is
     pinned to a particular worker/instance (SOP S1.3).
     """
-    mcp = build_mcp()
+    mcp = build_mcp(check_grant)
     return mcp.http_app(
         path="/mcp",
         stateless_http=True,
