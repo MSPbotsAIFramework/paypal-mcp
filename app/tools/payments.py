@@ -53,7 +53,7 @@ def register(mcp, client_factory) -> None:
             if note_to_payer:
                 body["note_to_payer"] = note_to_payer
             data = await client.request(
-                "POST", f"/v2/payments/captures/{capture_id}/refund", json_body=body or None
+                "POST", f"/v2/payments/captures/{capture_id}/refund", json_body=body or None, expect_body=True
             )
             return {"id": data.get("id"), "status": data.get("status")}
 

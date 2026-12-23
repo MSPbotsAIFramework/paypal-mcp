@@ -51,7 +51,8 @@ def register(mcp, client_factory) -> None:
         async def _call(client: PaypalClient) -> dict[str, Any]:
             body = _order_body(currency, amount, description, items)
             data = await client.request(
-                "POST", "/v2/checkout/orders", json_body=body, idempotency_key=request_id
+                "POST", "/v2/checkout/orders", json_body=body, idempotency_key=request_id,
+                expect_body=True,
             )
             return {"id": data.get("id"), "status": data.get("status")}
 
@@ -85,7 +86,9 @@ def register(mcp, client_factory) -> None:
         """
 
         async def _call(client: PaypalClient) -> dict[str, Any]:
-            data = await client.request("POST", f"/v2/checkout/orders/{order_id}/capture")
+            data = await client.request(
+                "POST", f"/v2/checkout/orders/{order_id}/capture", expect_body=True
+            )
             purchase_units = data.get("purchase_units") or [{}]
             captures = (purchase_units[0].get("payments") or {}).get("captures") or [{}]
             capture = captures[0]

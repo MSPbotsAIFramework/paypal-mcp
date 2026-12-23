@@ -1,0 +1,140 @@
+"""Generated from the vendor OpenAPI spec by t725 gen_tools.py. Do not edit by hand."""
+SPEC_VERSION = '1.0'
+OPS = [{'name': 'paypal_payouts_post',
+  'method': 'POST',
+  'path': '/v1/payments/payouts',
+  'cls': 'high_risk',
+  'summary': 'Create batch payout. Sends money to one or more recipients in one batch; the body has a sender_batch_header and an '
+             'items array. PayPal does not process a duplicate sender_batch_id.',
+  'params': [{'py': 'pay_pal_request_id',
+              'wire': 'PayPal-Request-Id',
+              'loc': 'header',
+              'req': False,
+              'type': 'string',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'Idempotency key (PayPal-Request-Id header); PayPal stores it for 30 days and does not process the same '
+                      'key twice.'}],
+  'body': {'kind': 'json',
+           'req': False,
+           'desc': 'JSON object with fields: items*, sender_batch_header* (* = required)',
+           'ct': 'application/json'},
+  'oid': 'payouts.post'},
+ {'name': 'paypal_payouts_get',
+  'method': 'GET',
+  'path': '/v1/payments/payouts/{id}',
+  'cls': 'restricted_read',
+  'summary': 'Show payout batch details. Returns the status of a batch payout and the status of its individual payout items.',
+  'params': [{'py': 'id',
+              'wire': 'id',
+              'loc': 'path',
+              'req': True,
+              'type': 'string',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'The ID of the payout for which to show details.'},
+             {'py': 'fields',
+              'wire': 'fields',
+              'loc': 'query',
+              'req': False,
+              'type': 'string',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'Comma-separated fields to return; leave empty for all.'},
+             {'py': 'page',
+              'wire': 'page',
+              'loc': 'query',
+              'req': False,
+              'type': 'integer',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'Page of payout items to read, starting at 1. Use it with page_size to get the next page.'},
+             {'py': 'page_size',
+              'wire': 'page_size',
+              'loc': 'query',
+              'req': False,
+              'type': 'integer',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'Payout items per page, 1 to 50 (capped at 50). To read more, raise page and call again.'},
+             {'py': 'total_required',
+              'wire': 'total_required',
+              'loc': 'query',
+              'req': False,
+              'type': 'boolean',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'Set true to include total_items and total_pages in the response.'}],
+  'body': None,
+  'oid': 'payouts.get'},
+ {'name': 'paypal_payouts_item_get',
+  'method': 'GET',
+  'path': '/v1/payments/payouts-item/{payout_item_id}',
+  'cls': 'restricted_read',
+  'summary': 'Show payout item details. Returns the details of a payout item by ID; the payout_item_id identifies a denied '
+             'payment even without a transaction_id.',
+  'params': [{'py': 'payout_item_id',
+              'wire': 'payout_item_id',
+              'loc': 'path',
+              'req': True,
+              'type': 'string',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'The ID of the payout item to show.'}],
+  'body': None,
+  'oid': 'payouts-item.get'},
+ {'name': 'paypal_payouts_item_cancel',
+  'method': 'POST',
+  'path': '/v1/payments/payouts-item/{payout_item_id}/cancel',
+  'cls': 'high_risk',
+  'summary': 'Cancel unclaimed payout item. Cancels a payout item in UNCLAIMED status by ID and returns the funds to the sender '
+             'instead of waiting for the automatic 30-day refund.',
+  'params': [{'py': 'payout_item_id',
+              'wire': 'payout_item_id',
+              'loc': 'path',
+              'req': True,
+              'type': 'string',
+              'item': None,
+              'enum': None,
+              'csv': False,
+              'desc': 'The ID of the payout item to cancel.'}],
+  'body': None,
+  'oid': 'payouts-item.cancel'}]
+
+# --- T-725 vendor hooks (managed by /work/tools/paypal_sync.py) ---
+UNTESTED = True
+EMPTY_WRITE_UNKNOWN = True  # a write answered 200 with no body is not confirmed; a real 204 is returned by the client as {"ok": true}
+# Creates and captures must answer with the id of the record; an answer without it is reported as unknown.
+ACK_KEY = "id"
+ACK_ID = (
+    "paypal_plans_create", "paypal_subscriptions_create", "paypal_payment_tokens_create", "paypal_setup_tokens_create",
+    "paypal_orders_create", "paypal_orders_confirm", "paypal_orders_authorize", "paypal_orders_capture_full",
+    "paypal_authorizations_capture", "paypal_authorizations_reauthorize", "paypal_captures_refund_full",
+    "paypal_templates_create", "paypal_products_create", "paypal_webhooks_post", "paypal_web_profile_create",
+)
+NEVER_SERVED = ()  # secrets in plain text are served by restricted_read / high_risk tools, not withheld here
+
+# Withheld from every tool, matched (case-insensitive, whole key name) at all nesting levels.
+# PayPal money (amount, value, gross_amount, fee, currency_code), ids, status, dates and item names stay.
+DROP_FIELDS = (
+    "client_secret", "access_token", "refresh_token", "id_token", "secret", "password", "security_code", "cvv", "cvc",
+    "expiry", "card_number", "number", "account_number", "routing_number", "iban", "bban", "tax_id", "ssn",
+    "email", "email_address", "payer_email", "customer_email", "phone", "phone_number", "national_number",
+    "address_line_1", "address_line_2", "address_line_3", "birth_date", "date_of_birth",
+    "login", "username", "links", "href", "webhook_secret", "signing_secret", "transmission_sig",
+    "token", "api_key", "signing_key", "verification_token", "url", "admin_area_1", "admin_area_2", "postal_code",
+    "given_name", "surname", "full_name",
+)
+DROP_PATTERN = (
+    r"^(?:[a-z0-9]+_)*(?:secret|password|passwd|access_token|refresh_token|id_token|security_code|cvv|cvc|"
+    r"routing_number|account_number|iban|ssn|tax_id|card_number|birth_date|date_of_birth|username|"
+    r"email|email_address|phone|phone_number|national_number|address_line_\d)$"
+    r"|^(?:card_)?(?:number|expiry)$|^(?:login|links|href|[a-z_]+_url)$"
+)
