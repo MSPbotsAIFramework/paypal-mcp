@@ -315,8 +315,10 @@ class GeneratedClient:
                         raise PaypalHTTPError(502, f"Network error calling PayPal: {type(exc).__name__}") from None
                     raise PaypalHTTPError(502, f"Network error calling PayPal: {type(exc).__name__}", refused=False) from None
                 if resp.status_code < 300:
-                    if resp.status_code == 204 or not resp.content:
-                        return None
+                    if resp.status_code == 204:
+                        return None if is_read else {"ok": True}  # a real 204 confirms a write
+                    if not resp.content:
+                        return None  # empty 200: no confirmation for a write
                     try:
                         return resp.json()
                     except ValueError:

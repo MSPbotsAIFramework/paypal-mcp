@@ -303,3 +303,27 @@ def test_secret_tools_say_so_first():
     for op in OPS:
         if op["name"] in ("paypal_payment_tokens_create", "paypal_setup_tokens_create"):
             assert op["summary"].startswith("Returns a password / secret in plain text")
+
+
+@pytest.mark.parametrize(("resp", "ok"), [(httpx.Response(204), True), (httpx.Response(200), False)])
+async def test_generated_204_write_is_ok_but_empty_200_is_unknown(paypal, creds, monkeypatch, resp, ok):
+    import importlib
+
+    for m in ("app.explicit", "app.gen_payments.explicit"):
+        monkeypatch.setattr(importlib.import_module(m), "opened", lambda _n=None: True)
+    from fastmcp import Client, FastMCP
+
+    from app.gen_payments import generated as G
+    from app.paypal_client import GeneratedClient as GC
+
+    app = FastMCP("t")
+    G.register(app, GC, check_grant=lambda n: True)
+    route = paypal.post("/v2/payments/authorizations/A1/void").mock(return_value=resp)
+    async with Client(app) as c:
+        res = await c.call_tool("paypal_authorizations_void", {"authorization_id": "A1"}, raise_on_error=False)
+    assert route.call_count == 1
+    body = json.loads(res.content[0].text)
+    if ok:
+        assert body == {"ok": True}
+    else:
+        assert "may already have been carried out" in body["error"]["message"] and body["error"]["retryable"] is False

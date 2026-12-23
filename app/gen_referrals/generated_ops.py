@@ -37,6 +37,7 @@ OPS = [{'name': 'paypal_partner_referrals_create',
 
 # --- T-725 vendor hooks (managed by /work/tools/paypal_sync.py) ---
 UNTESTED = True
+EMPTY_WRITE_UNKNOWN = True  # a write answered 200 with no body is not confirmed; a real 204 is returned by the client as {"ok": true}
 # Creates and captures must answer with the id of the record; an answer without it is reported as unknown.
 ACK_KEY = "id"
 ACK_ID = (
