@@ -34,19 +34,37 @@ _RETRYABLE: dict[ErrorCode, bool] = {
 class PaypalMcpError(Exception):
     code: ErrorCode
     message: str
+    retryable: bool | None = None  # overrides the per-code default when set
+    http_status: int | None = None
 
     def to_json(self) -> str:
+        err: dict[str, object] = {
+            "code": self.code,
+            "message": self.message,
+            "retryable": _RETRYABLE[self.code] if self.retryable is None else self.retryable,
+        }
+        if self.http_status is not None:
+            err["http_status"] = self.http_status
         return json.dumps(
-            {
-                "error": {
-                    "code": self.code,
-                    "message": self.message,
-                    "retryable": _RETRYABLE[self.code],
-                }
-            },
+            {"error": err},
             ensure_ascii=False,
             separators=(",", ":"),
         )
+
+
+UNKNOWN_OUTCOME = (
+    "Result unknown: the change may already have been carried out. "
+    "Check in PayPal first (list/get the record); do not run it again before that."
+)
+NOT_RUN_429 = (
+    "Not carried out: PayPal is rate limiting (HTTP 429). Nothing was changed. "
+    "Wait a moment, then it can be sent again."
+)
+
+
+def unknown_outcome(status: int | None = None, detail: str | None = None) -> PaypalMcpError:
+    msg = UNKNOWN_OUTCOME if not detail else f"{UNKNOWN_OUTCOME} ({detail})"
+    return PaypalMcpError("upstream_error", msg, retryable=False, http_status=status)
 
 
 def map_paypal_status(status_code: int, message: str) -> PaypalMcpError:

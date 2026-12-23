@@ -4,10 +4,8 @@ OPS = [{'name': 'paypal_orders_create',
   'method': 'POST',
   'path': '/v2/checkout/orders',
   'cls': 'high_risk',
-  'summary': 'Create order. Creates an order. Merchants and partners can add Level 2 and 3 data to payments to reduce risk and payment '
-             'processing costs. For more information about processing payments, see <a '
-             'href="https://developer.paypal.com/docs/checkout/advanced/processing/">checkout</a> or <a '
-             'href="https://developer.paypal.com/docs/multiparty/checkout/advanced/processing/">multipa…',
+  'summary': 'Create order. Creates a PayPal order (intent CAPTURE or AUTHORIZE) with its purchase units; the buyer must then '
+             'approve it before it can be captured or authorized.',
   'params': [{'py': 'pay_pal_request_id',
               'wire': 'PayPal-Request-Id',
               'loc': 'header',
@@ -16,8 +14,8 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The server stores keys for 6 hours. The API callers can request the times to up to 72 hours by speaking to their '
-                      'Account Manager. It is mandatory for all single-step create order calls (E.g. Create O…'},
+              'desc': 'Idempotency key (PayPal-Request-Id header). PayPal stores it for a limited time (6 hours for Orders and '
+                      'Payments, 30 days for Payouts) and returns the original result when the same key is sent again.'},
              {'py': 'pay_pal_partner_attribution_id',
               'wire': 'PayPal-Partner-Attribution-Id',
               'loc': 'header',
@@ -26,8 +24,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'PayPal Partner can send a PayPal-Partner-Attribution-Id request header with the value that they have been assigned '
-                      'by the PayPal Partner program. This value is known as a BN Code. In order to reward…'},
+              'desc': 'PayPal-Partner-Attribution-Id header: the BN code assigned to a PayPal partner; leave empty otherwise.'},
              {'py': 'pay_pal_client_metadata_id',
               'wire': 'PayPal-Client-Metadata-Id',
               'loc': 'header',
@@ -36,8 +33,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A GUID value originating from Fraudnet and Dyson passed from external API clients via HTTP header. The value is '
-                      'used by Risk decisions to correlate calls which, in turn, might result in lower decline…'},
+              'desc': 'PayPal-Client-Metadata-Id header: a Fraudnet GUID used by PayPal risk checks; optional.'},
              {'py': 'prefer',
               'wire': 'Prefer',
               'loc': 'header',
@@ -46,9 +42,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The preferred server response upon successful completion of the request. Value '
-                      'is:<ul><li><code>return=minimal</code>. The server returns a minimal response to optimize communication between the '
-                      'API…'},
+              'desc': 'Prefer header: return=minimal gives a minimal response, return=representation gives the full resource.'},
              {'py': 'pay_pal_auth_assertion',
               'wire': 'PayPal-Auth-Assertion',
               'loc': 'header',
@@ -57,8 +51,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
   'body': {'kind': 'json',
            'req': True,
            'desc': 'JSON object with fields: application_context, intent*, payer, payment_source, purchase_units* (* = required)',
@@ -68,9 +61,7 @@ OPS = [{'name': 'paypal_orders_create',
   'method': 'GET',
   'path': '/v2/checkout/orders/{id}',
   'cls': 'restricted_read',
-  'summary': 'Show order details. Shows details for an order, by ID.<blockquote><strong>Note:</strong> For error handling and '
-             'troubleshooting, see <a href="https://developer.paypal.com/api/rest/reference/orders/v2/errors/#get-order">Orders v2 '
-             'errors</a>.</blockquote>',
+  'summary': 'Show order details. Returns the status, purchase units and payment results of an order, by ID.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -88,8 +79,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'},
              {'py': 'fields',
               'wire': 'fields',
               'loc': 'query',
@@ -98,17 +88,15 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A comma-separated list of fields that should be returned for the order. Valid filter field is `payment_source`.'}],
+              'desc': 'Comma-separated fields to return; the only valid filter is payment_source.'}],
   'body': None,
   'oid': 'orders.get'},
  {'name': 'paypal_orders_patch',
   'method': 'PATCH',
   'path': '/v2/checkout/orders/{id}',
   'cls': 'write',
-  'summary': 'Update order. Updates an order with a `CREATED` or `APPROVED` status. You cannot update an order with the `COMPLETED` '
-             'status.<br/><br/>To make an update, you must provide a `reference_id`. If you omit this value with an order that contains '
-             'only one purchase unit, PayPal sets the value to `default` which enables you to use the path: '
-             '<code>\\"/purchase_units/@reference_id==…',
+  'summary': 'Update order. Changes an order in CREATED or APPROVED status using a JSON Patch array (add, replace or remove '
+             "paths such as /purchase_units/@reference_id=='default'/amount); a COMPLETED order cannot be updated.",
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -126,15 +114,14 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON array body', 'ct': 'application/json'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
+  'body': {'kind': 'json', 'req': True, 'desc': 'JSON Patch array of {op, path, value} operations', 'ct': 'application/json'},
   'oid': 'orders.patch'},
  {'name': 'paypal_orders_confirm',
   'method': 'POST',
   'path': '/v2/checkout/orders/{id}/confirm-payment-source',
   'cls': 'high_risk',
-  'summary': 'Confirm the Order. Payer confirms their intent to pay for the the Order with the given payment source.',
+  'summary': "Confirm the order. Confirms the payer's intent to pay for the order with the given payment source.",
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -152,8 +139,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A GUID value originating from Fraudnet and Dyson passed from external API clients via HTTP header. The value is '
-                      'used by Risk decisions to correlate calls which, in turn, might result in lower decline…'},
+              'desc': 'PayPal-Client-Metadata-Id header: a Fraudnet GUID used by PayPal risk checks; optional.'},
              {'py': 'pay_pal_auth_assertion',
               'wire': 'PayPal-Auth-Assertion',
               'loc': 'header',
@@ -162,8 +148,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'},
              {'py': 'prefer',
               'wire': 'Prefer',
               'loc': 'header',
@@ -172,9 +157,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The preferred server response upon successful completion of the request. Value '
-                      'is:<ul><li><code>return=minimal</code>. The server returns a minimal response to optimize communication between the '
-                      'API…'}],
+              'desc': 'Prefer header: return=minimal gives a minimal response, return=representation gives the full resource.'}],
   'body': {'kind': 'json',
            'req': False,
            'desc': 'JSON object with fields: application_context, payment_source* (* = required)',
@@ -184,10 +167,8 @@ OPS = [{'name': 'paypal_orders_create',
   'method': 'POST',
   'path': '/v2/checkout/orders/{id}/authorize',
   'cls': 'high_risk',
-  'summary': 'Authorize payment for order. Authorizes payment for an order. To successfully authorize payment for an order, the buyer must '
-             'first approve the order or a valid payment_source must be provided in the request. A buyer can approve the order upon being '
-             'redirected to the rel:approve URL that was returned in the HATEOAS links in the create order '
-             'response.<blockquote><strong>Note:</strong> Fo…',
+  'summary': 'Authorize payment for order. Authorizes payment for an approved order (or one with a valid payment_source), '
+             "placing a hold on the buyer's funds without capturing them.",
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -205,8 +186,8 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The server stores keys for 6 hours. The API callers can request the times to up to 72 hours by speaking to their '
-                      'Account Manager. It is mandatory for all single-step create order calls (E.g. Create O…'},
+              'desc': 'Idempotency key (PayPal-Request-Id header). PayPal stores it for a limited time (6 hours for Orders and '
+                      'Payments, 30 days for Payouts) and returns the original result when the same key is sent again.'},
              {'py': 'prefer',
               'wire': 'Prefer',
               'loc': 'header',
@@ -215,9 +196,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The preferred server response upon successful completion of the request. Value '
-                      'is:<ul><li><code>return=minimal</code>. The server returns a minimal response to optimize communication between the '
-                      'API…'},
+              'desc': 'Prefer header: return=minimal gives a minimal response, return=representation gives the full resource.'},
              {'py': 'pay_pal_client_metadata_id',
               'wire': 'PayPal-Client-Metadata-Id',
               'loc': 'header',
@@ -226,8 +205,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A GUID value originating from Fraudnet and Dyson passed from external API clients via HTTP header. The value is '
-                      'used by Risk decisions to correlate calls which, in turn, might result in lower decline…'},
+              'desc': 'PayPal-Client-Metadata-Id header: a Fraudnet GUID used by PayPal risk checks; optional.'},
              {'py': 'pay_pal_auth_assertion',
               'wire': 'PayPal-Auth-Assertion',
               'loc': 'header',
@@ -236,18 +214,18 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON object with fields: payment_source (* = required)', 'ct': 'application/json'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
+  'body': {'kind': 'json',
+           'req': False,
+           'desc': 'JSON object with fields: payment_source (* = required)',
+           'ct': 'application/json'},
   'oid': 'orders.authorize'},
  {'name': 'paypal_orders_capture_full',
   'method': 'POST',
   'path': '/v2/checkout/orders/{id}/capture',
   'cls': 'high_risk',
-  'summary': 'Capture payment for order. Captures payment for an order. To successfully capture payment for an order, the buyer must first '
-             'approve the order or a valid payment_source must be provided in the request. A buyer can approve the order upon being '
-             'redirected to the rel:approve URL that was returned in the HATEOAS links in the create order '
-             'response.<blockquote><strong>Note:</strong> For er…',
+  'summary': 'Capture payment for order. Captures payment for an approved order (or one with a valid payment_source), moving the '
+             'money from the buyer to the merchant.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -265,8 +243,8 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The server stores keys for 6 hours. The API callers can request the times to up to 72 hours by speaking to their '
-                      'Account Manager. It is mandatory for all single-step create order calls (E.g. Create O…'},
+              'desc': 'Idempotency key (PayPal-Request-Id header). PayPal stores it for a limited time (6 hours for Orders and '
+                      'Payments, 30 days for Payouts) and returns the original result when the same key is sent again.'},
              {'py': 'prefer',
               'wire': 'Prefer',
               'loc': 'header',
@@ -275,9 +253,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The preferred server response upon successful completion of the request. Value '
-                      'is:<ul><li><code>return=minimal</code>. The server returns a minimal response to optimize communication between the '
-                      'API…'},
+              'desc': 'Prefer header: return=minimal gives a minimal response, return=representation gives the full resource.'},
              {'py': 'pay_pal_client_metadata_id',
               'wire': 'PayPal-Client-Metadata-Id',
               'loc': 'header',
@@ -286,8 +262,7 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A GUID value originating from Fraudnet and Dyson passed from external API clients via HTTP header. The value is '
-                      'used by Risk decisions to correlate calls which, in turn, might result in lower decline…'},
+              'desc': 'PayPal-Client-Metadata-Id header: a Fraudnet GUID used by PayPal risk checks; optional.'},
              {'py': 'pay_pal_auth_assertion',
               'wire': 'PayPal-Auth-Assertion',
               'loc': 'header',
@@ -296,15 +271,18 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON object with fields: payment_source (* = required)', 'ct': 'application/json'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
+  'body': {'kind': 'json',
+           'req': False,
+           'desc': 'JSON object with fields: payment_source (* = required)',
+           'ct': 'application/json'},
   'oid': 'orders.capture'},
  {'name': 'paypal_orders_track_create',
   'method': 'POST',
   'path': '/v2/checkout/orders/{id}/track',
   'cls': 'write',
-  'summary': 'Add tracking information for an Order. Adds tracking information for an Order.',
+  'summary': 'Add tracking information for an order. Adds shipment tracking (carrier and tracking number) for a captured payment '
+             'of an order.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -322,22 +300,19 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
   'body': {'kind': 'json',
            'req': True,
-           'desc': 'JSON object with fields: capture_id*, carrier*, carrier_name_other, items, notify_payer, tracking_number* (* = '
-                   'required)',
+           'desc': 'JSON object with fields: capture_id*, carrier*, carrier_name_other, items, notify_payer, tracking_number* (* '
+                   '= required)',
            'ct': 'application/json'},
   'oid': 'orders.track.create'},
  {'name': 'paypal_orders_trackers_patch',
   'method': 'PATCH',
   'path': '/v2/checkout/orders/{id}/trackers/{tracker_id}',
   'cls': 'write',
-  'summary': 'Update or cancel tracking information for an order. Updates or cancels the tracking information for a PayPal order, by ID. '
-             'Updatable attributes or '
-             'objects:<br/><br/><table><thead><th>Attribute</th><th>Op</th><th>Notes</th></thead><tbody></tr><tr><td><code>items</code></td><td>replace</td><td>Using '
-             'replace op for <code>items</code> will replace the entire <code>items</code> object with the value sent in reque…',
+  'summary': 'Update or cancel tracking information for an order. Changes or cancels the tracking record of an order using a '
+             'JSON Patch array (replace /items or /notify_payer, or set /status to CANCELLED).',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -364,7 +339,36 @@ OPS = [{'name': 'paypal_orders_create',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Header for an API client-provided JWT assertion that identifies the merchant. Establishing the consent to '
-                      'act-on-behalf of a merchant is a prerequisite for using this header.'}],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON array body', 'ct': 'application/json'},
+              'desc': 'PayPal-Auth-Assertion header: a JWT that lets a partner act for a merchant; leave empty otherwise.'}],
+  'body': {'kind': 'json', 'req': True, 'desc': 'JSON Patch array of {op, path, value} operations', 'ct': 'application/json'},
   'oid': 'orders.trackers.patch'}]
+
+# --- T-725 vendor hooks (managed by /work/tools/paypal_sync.py) ---
+UNTESTED = True
+# Creates and captures must answer with the id of the record; an answer without it is reported as unknown.
+ACK_KEY = "id"
+ACK_ID = (
+    "paypal_plans_create", "paypal_subscriptions_create", "paypal_payment_tokens_create", "paypal_setup_tokens_create",
+    "paypal_orders_create", "paypal_orders_confirm", "paypal_orders_authorize", "paypal_orders_capture_full",
+    "paypal_authorizations_capture", "paypal_authorizations_reauthorize", "paypal_captures_refund_full",
+    "paypal_templates_create", "paypal_products_create", "paypal_webhooks_post", "paypal_web_profile_create",
+)
+NEVER_SERVED = ()  # secrets in plain text are served by restricted_read / high_risk tools, not withheld here
+
+# Withheld from every tool, matched (case-insensitive, whole key name) at all nesting levels.
+# PayPal money (amount, value, gross_amount, fee, currency_code), ids, status, dates and item names stay.
+DROP_FIELDS = (
+    "client_secret", "access_token", "refresh_token", "id_token", "secret", "password", "security_code", "cvv", "cvc",
+    "expiry", "card_number", "number", "account_number", "routing_number", "iban", "bban", "tax_id", "ssn",
+    "email", "email_address", "payer_email", "customer_email", "phone", "phone_number", "national_number",
+    "address_line_1", "address_line_2", "address_line_3", "birth_date", "date_of_birth",
+    "login", "username", "links", "href", "webhook_secret", "signing_secret", "transmission_sig",
+    "token", "api_key", "signing_key", "verification_token", "url", "admin_area_1", "admin_area_2", "postal_code",
+    "given_name", "surname", "full_name",
+)
+DROP_PATTERN = (
+    r"^(?:[a-z0-9]+_)*(?:secret|password|passwd|access_token|refresh_token|id_token|security_code|cvv|cvc|"
+    r"routing_number|account_number|iban|ssn|tax_id|card_number|birth_date|date_of_birth|username|"
+    r"email|email_address|phone|phone_number|national_number|address_line_\d)$"
+    r"|^(?:card_)?(?:number|expiry)$|^(?:login|links|href|[a-z_]+_url)$"
+)

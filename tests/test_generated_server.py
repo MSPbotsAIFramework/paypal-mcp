@@ -73,9 +73,10 @@ async def test_default_registers_no_generated_tool_and_grant_registers_all():
     base = set(await _names(build_mcp()))
     granted = await _names(build_mcp(check_grant=lambda n: True))
     gen = [t for n, t in granted.items() if n not in base]
-    # only plain reads are registered (generated.SERVED); writes, high-risk and restricted reads stay out
+    # every class is registered (generated.SERVED), each one gated behind the explicit-grant header
     expected = sum(
-        1 for m in _GENERATED_MODULES for op in importlib.import_module(f"app.{m}.generated_ops").OPS if op["cls"] == "read"
+        1 for m in _GENERATED_MODULES for op in importlib.import_module(f"app.{m}.generated_ops").OPS
+        if op["cls"] in ("read", "restricted_read", "write", "high_risk")
     )
     assert len(gen) == expected > 0
     assert all((t.meta or {}).get("requiresExplicitGrant") is True for t in gen)
@@ -98,26 +99,27 @@ async def test_read_mints_token_and_sends_bearer_and_query():
     assert out == {"plans": [{"id": "P-1"}]}
 
 
-async def test_write_needs_confirm_sends_request_id_and_is_not_replayed_after_5xx():
+async def test_write_has_no_confirm_sends_request_id_and_is_not_replayed_after_5xx():
     args = {"body": {"plan_id": "P-1"}, "pay_pal_request_id": "rid-1"}
     with _router() as r:
         route = r.post(f"{BASE}/v1/billing/subscriptions").mock(return_value=httpx.Response(503, json={"message": "x"}))
         mcp = _all_classes(lambda n: True)
-        assert (await _call(mcp, "paypal_subscriptions_create", args))["error"]["code"] == "invalid_argument"
-        assert route.call_count == 0
-        out = await _call(mcp, "paypal_subscriptions_create", {**args, "confirm": True})
+        tool = (await _names(mcp))["paypal_subscriptions_create"]
+        assert "confirm" not in tool.inputSchema.get("properties", {})
+        out = await _call(mcp, "paypal_subscriptions_create", args)
         assert route.call_count == 1
         req = route.calls.last.request
     assert out["error"]["code"] == "upstream_error" and out["error"]["retryable"] is False
     assert req.headers["paypal-request-id"] == "rid-1" and json.loads(req.content) == {"plan_id": "P-1"}
 
 
-async def test_write_retried_on_429_read_retried_on_5xx():
+async def test_write_never_retried_read_retried_on_5xx():
     with _router() as r:
         w = r.post(f"{BASE}/v1/billing/subscriptions/I-1/cancel").mock(
             side_effect=[httpx.Response(429, headers={"Retry-After": "0"}, json={}), httpx.Response(204)])
         g = r.get(f"{BASE}/v1/billing/plans/P-1").mock(side_effect=[httpx.Response(502, json={}), httpx.Response(200, json={"id": "P-1"})])
         mcp = _all_classes(lambda n: True)
-        await _call(mcp, "paypal_subscriptions_cancel", {"id": "I-1", "body": {"reason": "r"}, "confirm": True})
+        out = await _call(mcp, "paypal_subscriptions_cancel", {"id": "I-1", "body": {"reason": "r"}})
         await _call(mcp, "paypal_plans_get", {"id": "P-1"})
-        assert w.call_count == 2 and g.call_count == 2
+        assert w.call_count == 1 and g.call_count == 2  # a change is sent once; 429 means it was not carried out
+        assert out["error"]["http_status"] == 429 and out["error"]["retryable"] is True

@@ -1,30 +1,34 @@
-"""Generated from the vendor OpenAPI spec by t725 gen_tools.py. Do not edit by hand."""
+"""Generated from the vendor OpenAPI spec by t725 gen_tools.py; summaries and descriptions reviewed against the public spec."""
 SPEC_VERSION = '1.0'
 OPS = [{'name': 'paypal_trackers_batch_post',
   'method': 'POST',
   'path': '/v1/shipping/trackers-batch',
   'cls': 'write',
-  'summary': 'Add tracking information for multiple PayPal transactions. <blockquote><strong>Deprecation notice:</strong> Adding tracking '
-             'details for an order through <code>/v1/shipping/trackers-batch</code> is deprecated as its a legacy way of integration. Use '
-             'the new <a href="/docs/tracking/orders-api/integrate/">Orders v2 API</a> to share tracking details with '
-             'PayPal.</blockquote>Adds tracking information, with or without tra…',
+  'summary': 'Add tracking information for multiple PayPal transactions. Adds up to 50 trackers in one call; this PayPal '
+             'endpoint is deprecated in favour of the Orders v2 API.',
   'params': [],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON object with fields: links, trackers (* = required)', 'ct': 'application/json'},
+  'body': {'kind': 'json',
+           'req': True,
+           'desc': 'JSON object: `trackers` (required, list of `{transaction_id, tracking_number, status, carrier, ...}`).',
+           'ct': 'application/json'},
   'oid': 'trackers-batch.post'},
  {'name': 'paypal_trackers_post',
   'method': 'POST',
   'path': '/v1/shipping/trackers',
   'cls': 'write',
-  'summary': 'Add tracking information for PayPal transaction. Adds tracking information for a PayPal transaction.',
+  'summary': 'Add tracking information for PayPal transaction. Adds a tracking number and carrier to a PayPal transaction.',
   'params': [],
-  'body': {'kind': 'json', 'req': False, 'desc': 'JSON object with fields: links, trackers (* = required)', 'ct': 'application/json'},
+  'body': {'kind': 'json',
+           'req': True,
+           'desc': 'JSON object: `trackers` (required, list of `{transaction_id, tracking_number, status, carrier, ...}`).',
+           'ct': 'application/json'},
   'oid': 'trackers.post'},
  {'name': 'paypal_trackers_batch_get',
   'method': 'GET',
   'path': '/v1/shipping/trackers',
   'cls': 'restricted_read',
-  'summary': 'List tracking information. Lists tracking information that meet search criteria. The tracking ID is required but the '
-             'tracking number is optional.',
+  'summary': 'List tracking information. Lists the trackers of one PayPal transaction, optionally narrowed to a tracking number. '
+             'The list is not paged.',
   'params': [{'py': 'transaction_id',
               'wire': 'transaction_id',
               'loc': 'query',
@@ -33,7 +37,7 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Filters the tracking information that appears in the response by a PayPal transaction ID.'},
+              'desc': 'PayPal transaction id to list trackers for.'},
              {'py': 'tracking_number',
               'wire': 'tracking_number',
               'loc': 'query',
@@ -42,7 +46,7 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Filters the tracking information that appears in the response by a tracking number.'},
+              'desc': 'Only the tracker with this tracking number.'},
              {'py': 'account_id',
               'wire': 'account_id',
               'loc': 'query',
@@ -51,17 +55,15 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Encrypted PayPal Account ID of the buyer or seller.'}],
+              'desc': 'Encrypted PayPal account id of the buyer or seller.'}],
   'body': None,
   'oid': 'trackers-batch.get'},
  {'name': 'paypal_trackers_put',
   'method': 'PUT',
   'path': '/v1/shipping/trackers/{id}',
   'cls': 'write',
-  'summary': 'Update or cancel tracking information for PayPal transaction. Updates or cancels the tracking information for a PayPal '
-             'transaction, by ID. To cancel tracking information, call this method and set the status to CANCELLED. For more information, '
-             'see <a href="/docs/tracking/tracking-api/integrate/#link-updateorcanceltrackinginformation">Update or cancel tracking '
-             'information</a>.',
+  'summary': 'Update or cancel tracking information for PayPal transaction. Changes the tracker, or cancels it when status is '
+             'CANCELLED.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -70,19 +72,18 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The ID of the tracker in the <code><var>transaction_id</var>-<var>tracking_number</var></code> format.'}],
+              'desc': 'Tracker id in the format `transaction_id-tracking_number`.'}],
   'body': {'kind': 'json',
-           'req': False,
-           'desc': 'JSON object with fields: account_id, carrier, carrier_name_other, last_updated_time, links, notify_buyer, '
-                   'postage_payment_id, quantity, shipment_date, shipment_direction, shipment_uploader, status*, tracking_number, '
-                   'tracking_number_type, tracking_number_validated, tracking_url, transaction_id* (* = required)',
+           'req': True,
+           'desc': 'JSON object: `transaction_id` and `status` (SHIPPED, ON_HOLD, DELIVERED or CANCELLED) are required; optional '
+                   '`tracking_number`, `carrier`, `notify_buyer`, ...',
            'ct': 'application/json'},
   'oid': 'trackers.put'},
  {'name': 'paypal_trackers_get',
   'method': 'GET',
   'path': '/v1/shipping/trackers/{id}',
   'cls': 'restricted_read',
-  'summary': 'Show tracking information. Shows tracking information, by tracker ID, for a PayPal transaction.',
+  'summary': 'Show tracking information. Shows one tracker by id.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -91,7 +92,7 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The ID of the tracker in the <code><var>transaction_id</var>-<var>tracking_number</var></code> format.'},
+              'desc': 'Tracker id in the format `transaction_id-tracking_number`.'},
              {'py': 'account_id',
               'wire': 'account_id',
               'loc': 'query',
@@ -100,6 +101,36 @@ OPS = [{'name': 'paypal_trackers_batch_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Encrypted PayPal Account ID of the buyer or seller.'}],
+              'desc': 'Encrypted PayPal account id of the buyer or seller.'}],
   'body': None,
   'oid': 'trackers.get'}]
+
+# --- T-725 vendor hooks (managed by /work/tools/paypal_sync.py) ---
+UNTESTED = True
+# Creates and captures must answer with the id of the record; an answer without it is reported as unknown.
+ACK_KEY = "id"
+ACK_ID = (
+    "paypal_plans_create", "paypal_subscriptions_create", "paypal_payment_tokens_create", "paypal_setup_tokens_create",
+    "paypal_orders_create", "paypal_orders_confirm", "paypal_orders_authorize", "paypal_orders_capture_full",
+    "paypal_authorizations_capture", "paypal_authorizations_reauthorize", "paypal_captures_refund_full",
+    "paypal_templates_create", "paypal_products_create", "paypal_webhooks_post", "paypal_web_profile_create",
+)
+NEVER_SERVED = ()  # secrets in plain text are served by restricted_read / high_risk tools, not withheld here
+
+# Withheld from every tool, matched (case-insensitive, whole key name) at all nesting levels.
+# PayPal money (amount, value, gross_amount, fee, currency_code), ids, status, dates and item names stay.
+DROP_FIELDS = (
+    "client_secret", "access_token", "refresh_token", "id_token", "secret", "password", "security_code", "cvv", "cvc",
+    "expiry", "card_number", "number", "account_number", "routing_number", "iban", "bban", "tax_id", "ssn",
+    "email", "email_address", "payer_email", "customer_email", "phone", "phone_number", "national_number",
+    "address_line_1", "address_line_2", "address_line_3", "birth_date", "date_of_birth",
+    "login", "username", "links", "href", "webhook_secret", "signing_secret", "transmission_sig",
+    "token", "api_key", "signing_key", "verification_token", "url", "admin_area_1", "admin_area_2", "postal_code",
+    "given_name", "surname", "full_name",
+)
+DROP_PATTERN = (
+    r"^(?:[a-z0-9]+_)*(?:secret|password|passwd|access_token|refresh_token|id_token|security_code|cvv|cvc|"
+    r"routing_number|account_number|iban|ssn|tax_id|card_number|birth_date|date_of_birth|username|"
+    r"email|email_address|phone|phone_number|national_number|address_line_\d)$"
+    r"|^(?:card_)?(?:number|expiry)$|^(?:login|links|href|[a-z_]+_url)$"
+)

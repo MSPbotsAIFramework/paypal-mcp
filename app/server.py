@@ -14,6 +14,7 @@ from fastmcp import FastMCP
 
 from app.context import current_credentials
 from app.errors import PaypalMcpError
+from app.gen_invoicing.generated import error_envelope
 from app.middleware import CredentialMiddleware
 from app.paypal_client import GeneratedClient, PaypalClient
 from app.tools import invoicing, orders, payments
@@ -47,6 +48,19 @@ def client_factory() -> PaypalClient:
     return PaypalClient(client_id, client_secret, environment)
 
 
+_RECIPIENT_FILTERS = ("recipient_email", "recipient_phone", "phone", "email")
+
+
+async def _invoice_search_guard(op, kw, client):
+    """Refuse invoice-search filters on withheld contact data (they could confirm that an email/phone exists)."""
+    if op["name"] != "paypal_invoices_search_invoices":
+        return None
+    body = kw.get("body")
+    if isinstance(body, dict) and any(k.lower() in _RECIPIENT_FILTERS or any(w in k.lower() for w in ("email", "phone", "first_name", "last_name", "given_name", "surname")) for k in body):
+        return error_envelope("invalid_argument", "Filtering invoices by recipient email, phone or personal name is not supported.")
+    return None
+
+
 _GENERATED_MODULES = (
     "gen_subscriptions", "gen_vault", "gen_orders", "gen_payments", "gen_invoicing", "gen_catalog", "gen_disputes",
     "gen_referrals", "gen_webhooks", "gen_experience", "gen_payouts", "gen_reporting", "gen_tracking",
@@ -66,7 +80,9 @@ def build_mcp(check_grant=None) -> FastMCP:
     # Spec-generated tools: every one needs an explicit grant (_meta.requiresExplicitGrant) and none is
     # registered unless the platform supplies check_grant.
     for mod in _GENERATED_MODULES:
-        importlib.import_module(f"app.{mod}.generated").register(mcp, GeneratedClient, check_grant=check_grant)
+        importlib.import_module(f"app.{mod}.generated").register(
+            mcp, GeneratedClient, check_grant=check_grant, guard=_invoice_search_guard if mod == "gen_invoicing" else None
+        )
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_request: Request) -> JSONResponse:

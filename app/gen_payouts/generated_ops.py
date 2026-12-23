@@ -4,10 +4,8 @@ OPS = [{'name': 'paypal_payouts_post',
   'method': 'POST',
   'path': '/v1/payments/payouts',
   'cls': 'high_risk',
-  'summary': 'Create batch payout. Creates a batch payout. In the JSON request body, pass a `sender_batch_header` and an `items` array. '
-             'The `sender_batch_header` defines how to handle the payout. The `items` array defines the payout items.<br/>You can make '
-             'payouts to one or more recipients.<blockquote><strong>Notes:</strong> <ul><li><p>PayPal does not process duplicate payouts. '
-             'If you specif…',
+  'summary': 'Create batch payout. Sends money to one or more recipients in one batch; the body has a sender_batch_header and an '
+             'items array. PayPal does not process a duplicate sender_batch_id.',
   'params': [{'py': 'pay_pal_request_id',
               'wire': 'PayPal-Request-Id',
               'loc': 'header',
@@ -16,7 +14,8 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The server stores keys for 30 days.'}],
+              'desc': 'Idempotency key (PayPal-Request-Id header); PayPal stores it for 30 days and does not process the same '
+                      'key twice.'}],
   'body': {'kind': 'json',
            'req': False,
            'desc': 'JSON object with fields: items*, sender_batch_header* (* = required)',
@@ -26,8 +25,7 @@ OPS = [{'name': 'paypal_payouts_post',
   'method': 'GET',
   'path': '/v1/payments/payouts/{id}',
   'cls': 'restricted_read',
-  'summary': 'Show payout batch details. Shows the latest status of a batch payout. Includes the transaction status and other data for '
-             'individual payout items.',
+  'summary': 'Show payout batch details. Returns the status of a batch payout and the status of its individual payout items.',
   'params': [{'py': 'id',
               'wire': 'id',
               'loc': 'path',
@@ -45,7 +43,7 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Shows details for only the specified fields.'},
+              'desc': 'Comma-separated fields to return; leave empty for all.'},
              {'py': 'page',
               'wire': 'page',
               'loc': 'query',
@@ -54,7 +52,7 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'A non-zero integer representing the page of the results.'},
+              'desc': 'Page of payout items to read, starting at 1. Use it with page_size to get the next page.'},
              {'py': 'page_size',
               'wire': 'page_size',
               'loc': 'query',
@@ -63,8 +61,7 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The maximum number of results to return at one time. Value is a non-negative, non-zero integer. If the user chooses '
-                      'pagination, the maximum page is `1000`.'},
+              'desc': 'Payout items per page, 1 to 50 (capped at 50). To read more, raise page and call again.'},
              {'py': 'total_required',
               'wire': 'total_required',
               'loc': 'query',
@@ -73,16 +70,15 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Indicates whether to show the total items and total pages count in the response.'}],
+              'desc': 'Set true to include total_items and total_pages in the response.'}],
   'body': None,
   'oid': 'payouts.get'},
  {'name': 'paypal_payouts_item_get',
   'method': 'GET',
   'path': '/v1/payments/payouts-item/{payout_item_id}',
   'cls': 'restricted_read',
-  'summary': 'Show payout item details. Shows details for a payout item, by ID. A <code>payout_item_id</code> helps you identify denied '
-             'payments. If a payment is denied, you can use the <code>payout_item_id</code> to identify the payment even if it lacks a '
-             '<code>transaction_id</code>.',
+  'summary': 'Show payout item details. Returns the details of a payout item by ID; the payout_item_id identifies a denied '
+             'payment even without a transaction_id.',
   'params': [{'py': 'payout_item_id',
               'wire': 'payout_item_id',
               'loc': 'path',
@@ -91,16 +87,15 @@ OPS = [{'name': 'paypal_payouts_post',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'The ID of the payout item to cancel.'}],
+              'desc': 'The ID of the payout item to show.'}],
   'body': None,
   'oid': 'payouts-item.get'},
  {'name': 'paypal_payouts_item_cancel',
   'method': 'POST',
   'path': '/v1/payments/payouts-item/{payout_item_id}/cancel',
   'cls': 'high_risk',
-  'summary': 'Cancel unclaimed payout item. Cancels an unclaimed payout item, by ID. If no one claims the unclaimed item within 30 days, '
-             'the API automatically returns the funds to the sender. Use this call to cancel the unclaimed item before the automatic '
-             '30-day refund. You can cancel payout items with a <code>transaction_status</code> of <code>UNCLAIMED</code>.',
+  'summary': 'Cancel unclaimed payout item. Cancels a payout item in UNCLAIMED status by ID and returns the funds to the sender '
+             'instead of waiting for the automatic 30-day refund.',
   'params': [{'py': 'payout_item_id',
               'wire': 'payout_item_id',
               'loc': 'path',
@@ -112,3 +107,33 @@ OPS = [{'name': 'paypal_payouts_post',
               'desc': 'The ID of the payout item to cancel.'}],
   'body': None,
   'oid': 'payouts-item.cancel'}]
+
+# --- T-725 vendor hooks (managed by /work/tools/paypal_sync.py) ---
+UNTESTED = True
+# Creates and captures must answer with the id of the record; an answer without it is reported as unknown.
+ACK_KEY = "id"
+ACK_ID = (
+    "paypal_plans_create", "paypal_subscriptions_create", "paypal_payment_tokens_create", "paypal_setup_tokens_create",
+    "paypal_orders_create", "paypal_orders_confirm", "paypal_orders_authorize", "paypal_orders_capture_full",
+    "paypal_authorizations_capture", "paypal_authorizations_reauthorize", "paypal_captures_refund_full",
+    "paypal_templates_create", "paypal_products_create", "paypal_webhooks_post", "paypal_web_profile_create",
+)
+NEVER_SERVED = ()  # secrets in plain text are served by restricted_read / high_risk tools, not withheld here
+
+# Withheld from every tool, matched (case-insensitive, whole key name) at all nesting levels.
+# PayPal money (amount, value, gross_amount, fee, currency_code), ids, status, dates and item names stay.
+DROP_FIELDS = (
+    "client_secret", "access_token", "refresh_token", "id_token", "secret", "password", "security_code", "cvv", "cvc",
+    "expiry", "card_number", "number", "account_number", "routing_number", "iban", "bban", "tax_id", "ssn",
+    "email", "email_address", "payer_email", "customer_email", "phone", "phone_number", "national_number",
+    "address_line_1", "address_line_2", "address_line_3", "birth_date", "date_of_birth",
+    "login", "username", "links", "href", "webhook_secret", "signing_secret", "transmission_sig",
+    "token", "api_key", "signing_key", "verification_token", "url", "admin_area_1", "admin_area_2", "postal_code",
+    "given_name", "surname", "full_name",
+)
+DROP_PATTERN = (
+    r"^(?:[a-z0-9]+_)*(?:secret|password|passwd|access_token|refresh_token|id_token|security_code|cvv|cvc|"
+    r"routing_number|account_number|iban|ssn|tax_id|card_number|birth_date|date_of_birth|username|"
+    r"email|email_address|phone|phone_number|national_number|address_line_\d)$"
+    r"|^(?:card_)?(?:number|expiry)$|^(?:login|links|href|[a-z_]+_url)$"
+)

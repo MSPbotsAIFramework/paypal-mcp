@@ -92,7 +92,7 @@ def test_listed_only_with_the_header(rpc, before):
     opened = tools(rpc("tools/list", headers=OPEN))
     assert plain == before  # without the header: exactly the tools there were before, listed identically
     new = set(opened) - set(plain)
-    assert new == set(_served("read")) and new
+    assert new == {op["name"] for op in OPS} and new  # all four classes are served, each one off by default
     assert all(opened[n]["_meta"][explicit.MARK] is True for n in new)
     assert {n: opened[n] for n in plain} == plain
     assert set(tools(rpc("tools/list"))) == set(plain)
@@ -113,13 +113,25 @@ def test_a_new_tool_runs_with_the_header(rpc):
 
 
 @pytest.mark.parametrize("cls", ["write", "high_risk", "restricted_read"])
-def test_the_header_does_not_open_writes_or_restricted_reads(rpc, cls):
+def test_writes_and_restricted_reads_are_listed_only_with_the_header(rpc, cls):
     names = _served(cls)
     assert names
-    assert not set(names) & set(tools(rpc("tools/list", headers=OPEN)))
+    assert not set(names) & set(tools(rpc("tools/list")))
+    opened = tools(rpc("tools/list", headers=OPEN))
+    assert set(names) <= set(opened)
     for name in names:
-        assert rpc("tools/call", {"name": name, "arguments": {"confirm": True}}, OPEN)["isError"]
+        assert opened[name]["_meta"][explicit.MARK] is True
+        assert "confirm" not in opened[name]["inputSchema"].get("properties", {})
+        refused = rpc("tools/call", {"name": name, "arguments": {}}, None)
+        assert refused["isError"] and "Unknown tool" in refused["content"][0]["text"]
     assert not rpc.sent
+
+
+def test_a_write_runs_with_the_header_and_without_confirm(rpc):
+    op = next(o for o in OPS if o["cls"] == "write" and o["method"] == "POST")
+    result = rpc("tools/call", {"name": op["name"], "arguments": _args(op)}, OPEN)
+    assert "Unknown tool" not in json.dumps(result)
+    assert len(rpc.sent) == 1
 
 
 def test_production_entry_passes_the_gate(monkeypatch):
